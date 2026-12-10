@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Grudge Chess</title>
+<meta name="claude:search" content="A chess game in the browser where you play white against a computer opponent. Every time the computer loses, it studies the game, avoids the moves that lost, remembers how you play, and searches deeper next time. A real 3D wooden board with sculpted pieces, soft shadows, hopping move animations, chess clocks, a move list and a memory reset.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--ink:#1d2733;--mute:#5d6b7a;--lt:#c9d6df;--dk:#5b7489;--hi:#e0a526;--dot:rgba(29,39,51,.35);box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141a21;--ink:#e6ecf2;--mute:#93a2b2;--lt:#8ea3b5;--dk:#3e5266;--dot:rgba(0,0,0,.45);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#141a21;--ink:#e6ecf2;--mute:#93a2b2;--lt:#8ea3b5;--dk:#3e5266;--dot:rgba(0,0,0,.45);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Bricolage Grotesque",system-ui,sans-serif;display:flex;justify-content:center}
+main{width:100%;max-width:480px;padding:20px 14px}
+h1{font-size:2rem;margin:0 0 4px;letter-spacing:-.02em}
+#st{color:var(--mute);margin:0 0 14px;min-height:1.4em}
+#bd{width:100%;aspect-ratio:4/5;margin:4px 0;touch-action:manipulation;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:none;user-select:none;-webkit-user-select:none}
+#bd canvas{display:block;outline:none;-webkit-tap-highlight-color:transparent}
+.sq{border:0;padding:0;transform-style:preserve-3d;min-width:0;min-height:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:min(10.5vw,50px);line-height:1;cursor:pointer;position:relative;font-family:"Segoe UI Symbol","DejaVu Sans",serif;-webkit-tap-highlight-color:transparent}
+.l{background:#f0d9b5}.d{background:#b58863}
+.pc{display:inline-block;pointer-events:none;transform-origin:50% 90%;transform:rotateX(-40deg) translateY(-14%) scale(1.25)}
+.sh{position:absolute;left:18%;width:64%;bottom:14%;height:30%;border-radius:50%;background:radial-gradient(rgba(0,0,0,.5),transparent 70%);transform:translateZ(1px);pointer-events:none;display:none}
+.w .sh,.b .sh{display:block}
+.l.last,.l.sel{background:#f6f669}.d.last,.d.sel{background:#baca2b}
+.w .pc{color:#fbf8f2;text-shadow:1px 0 0 #000,-1px 0 0 #000,0 -1px 0 #000,0 1px 0 #cfc6b8,0 2px 0 #b3a896,0 3px 0 #8f8473,0 4px 0 #000}
+.b .pc{color:#262626;text-shadow:0 -1px 0 rgba(255,255,255,.35),0 1px 0 #161616,0 2px 0 #0d0d0d,0 3px 0 #000,0 4px 0 #000}
+.t{background-image:radial-gradient(rgba(0,0,0,.2) 18%,transparent 20%)}
+.t.b{background-image:radial-gradient(transparent 56%,rgba(0,0,0,.2) 58%)}
+.sq::before{content:attr(data-r);position:absolute;top:2px;left:4px;font:800 15px system-ui,sans-serif}
+.sq::after{content:attr(data-f);position:absolute;bottom:2px;right:4px;font:800 15px system-ui,sans-serif}
+.l::before,.l::after{color:#b58863}.d::before,.d::after{color:#f0d9b5}
+.sq:focus-visible{outline:3px solid var(--hi);outline-offset:-3px}
+#mem{display:flex;gap:18px;margin:16px 0;color:var(--mute)}
+#mem b{display:block;color:var(--ink);font-size:1.5rem}
+.row{display:flex;gap:10px}
+button.btn{font:inherit;padding:10px 16px;border-radius:8px;border:1px solid var(--mute);background:transparent;color:var(--ink);cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.clk{display:flex;justify-content:space-between;align-items:center;width:100%;font:inherit;border:0;border-bottom:6px solid #241810;border-radius:10px;padding:10px 16px;margin:10px 0;background:#3a2a1c;color:#e8d8c0;cursor:pointer;transition:transform .12s,border-bottom-width .12s}
+.clk b{font-size:1.8rem;font-variant-numeric:tabular-nums}
+.clk.on{background:#f0d9b5;color:#2a1c10}
+.clk.ask{outline:3px solid #baca2b;outline-offset:2px}
+.clk.press{transform:translateY(5px);border-bottom-width:1px}
+#cb{cursor:default}
+main.fsm{position:fixed;inset:0;z-index:50;max-width:none;overflow:auto;background:var(--bg);padding:max(10px,env(safe-area-inset-top,0px)) 12px max(10px,env(safe-area-inset-bottom,0px))}
+.fsm #bd{width:min(100%,calc((100vh - 240px)*.8));width:min(100%,calc((100dvh - 240px)*.8));margin:0 auto}
+.fsm h1,.fsm #mem,.fsm #log{display:none}.fsm .clk{max-width:640px;margin:8px auto}.fsm .row{justify-content:center}
+#log{max-height:150px;overflow:auto;margin:0 0 14px;padding:8px 10px 8px 40px;background:rgba(0,0,0,.06);border-radius:8px;font-size:1.05rem;font-variant-numeric:tabular-nums}
+#log:empty{display:none}
+#log li{padding:2px 0}#log li span{display:inline-block;width:48%}
+</style></head><body><main>
+<h1>Grudge Chess</h1>
+<p id="st">Your move.</p>
+<button class="clk" id="cb" aria-label="AI clock"><span>AI</span><b>10:00</b></button><div id="bd"></div><button class="clk" id="cw" aria-label="Your clock, press after you move"><span>You</span><b>10:00</b></button><ol id="log"></ol>
+<div id="mem"><div><b id="ls">0</b>times beaten</div><div><b id="lv">2</b>search depth</div><div><b id="ps">0</b>positions studied</div></div>
+<div class="row"><button class="btn pri" id="ng">New game</button><button class="btn" id="rs">Erase its memory</button><button class="btn" id="fs">Full screen</button></div>
+</main><script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script>
+const G={p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'},V={p:100,n:320,b:330,r:500,q:900,k:0};
+const N=[[1,2],[2,1],[-1,2],[-2,1],[1,-2],[2,-1],[-1,-2],[-2,-1]],K8=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]];
+let B,T,C,H,sel=null,over=false,last=null,mem,rsArm=false;
+function load(){try{mem=JSON.parse(localStorage.getItem('gc-mem'))}catch(e){}if(!mem||!mem.avoid)mem={losses:0,avoid:{},seen:{}}}
+function save(){try{localStorage.setItem('gc-mem',JSON.stringify(mem))}catch(e){}}
+const col=c=>c==='.'?null:(c===c.toUpperCase()?'w':'b');
+const opp=t=>t==='w'?'b':'w';
+function attacked(b,s,o){const r=s>>3,f=s&7;const at=(y,x)=>y>=0&&y<8&&x>=0&&x<8?b[y*8+x]:'.';const is=(c,p)=>col(c)===o&&c.toLowerCase()===p;
+const pr=o==='w'?r+1:r-1;if(is(at(pr,f-1),'p')||is(at(pr,f+1),'p'))return true;
+for(const[a,c]of N)if(is(at(r+a,f+c),'n'))return true;
+for(const[a,c]of K8)if(is(at(r+a,f+c),'k'))return true;
+for(const[a,c]of K8){let y=r+a,x=f+c;while(y>=0&&y<8&&x>=0&&x<8){const q=b[y*8+x];if(q!=='.'){if(col(q)===o){const p=q.toLowerCase();if(p==='q'||(p==='r'&&(!a||!c))||(p==='b'&&a&&c))return true}break}y+=a;x+=c}}return false}
+function gen(b,t,cs){const m=[];for(let i=0;i<64;i++){const c=b[i];if(col(c)!==t)continue;const r=i>>3,f=i&7,p=c.toLowerCase();
+if(p==='p'){const d=t==='w'?-8:8,j=i+d;if(j>=0&&j<64&&b[j]==='.'){m.push([i,j]);if(r===(t==='w'?6:1)&&b[j+d]==='.')m.push([i,j+d])}
+for(const df of[-1,1]){const x=f+df;if(x<0||x>7)continue;const k=j+df;if(k>=0&&k<64&&col(b[k])===opp(t))m.push([i,k])}}
+else if(p==='n'||p==='k'){for(const[a,c2]of p==='n'?N:K8){const y=r+a,x=f+c2;if(y<0||y>7||x<0||x>7)continue;const j=y*8+x;if(col(b[j])!==t)m.push([i,j])}}
+else{const ds=p==='r'?K8.slice(0,4):p==='b'?K8.slice(4):K8;for(const[a,c2]of ds){let y=r+a,x=f+c2;while(y>=0&&y<8&&x>=0&&x<8){const j=y*8+x;if(b[j]==='.')m.push([i,j]);else{if(col(b[j])!==t)m.push([i,j]);break}y+=a;x+=c2}}}}
+const o=opp(t),R=t==='w'?56:0,Kc=t==='w'?'K':'k',Rc=t==='w'?'R':'r',ks=t==='w'?'K':'k',qs=t==='w'?'Q':'q';
+if(b[R+4]===Kc&&!attacked(b,R+4,o)){if(cs[ks]&&b[R+5]==='.'&&b[R+6]==='.'&&b[R+7]===Rc&&!attacked(b,R+5,o))m.push([R+4,R+6]);
+if(cs[qs]&&b[R+3]==='.'&&b[R+2]==='.'&&b[R+1]==='.'&&b[R]===Rc&&!attacked(b,R+3,o))m.push([R+4,R+2])}return m}
+function make(b,[i,j],cs){const n=b.slice(),c=n[i],p=c.toLowerCase(),s={...cs};n[j]=c;n[i]='.';
+if(p==='p'&&(j<8||j>55))n[j]=col(c)==='w'?'Q':'q';
+if(p==='k'&&Math.abs(j-i)===2){if(j>i){n[i+1]=n[i+3];n[i+3]='.'}else{n[i-1]=n[i-4];n[i-4]='.'}}
+for(const[q,k]of[[60,'KQ'],[56,'Q'],[63,'K'],[4,'kq'],[0,'q'],[7,'k']])if(i===q||j===q)for(const x of k)s[x]=0;return{b:n,cs:s}}
+const king=(b,t)=>b.indexOf(t==='w'?'K':'k');
+const inCheck=(b,t)=>attacked(b,king(b,t),opp(t));
+const legal=(b,t,cs)=>gen(b,t,cs).filter(m=>!inCheck(make(b,m,cs).b,t));
+function ev(b){let s=0;for(let i=0;i<64;i++){const c=b[i];if(c==='.')continue;const w=col(c)==='w',p=c.toLowerCase(),r=i>>3,f=i&7;
+let v=V[p];const cen=3.5-Math.max(Math.abs(r-3.5),Math.abs(f-3.5));if(p==='n'||p==='b')v+=cen*8;if(p==='p')v+=(w?6-r:r-1)*6+cen*3;s+=w?v:-v}return s}
+const key=(b,t)=>b.join('')+t;
+function nega(b,t,cs,d,a,be){if(!d)return(t==='w'?1:-1)*ev(b);const ms=gen(b,t,cs);let any=0;
+const sn=t==='w'?mem.seen[key(b,t)]||{}:{};const sc=m=>(sn[m]||0)*1e4+(V[b[m[1]].toLowerCase()]||0);ms.sort((x,y)=>sc(y)-sc(x));
+for(const m of ms){const n=make(b,m,cs);if(inCheck(n.b,t))continue;any=1;const s=-nega(n.b,opp(t),n.cs,d-1,-be,-a);if(s>a)a=s;if(a>=be)break}return any?a:(inCheck(b,t)?-99999-d:0)}
+const depth=()=>Math.min(2+mem.losses,4);
+function aiMove(){const ms=legal(B,'b',C),av=mem.avoid[key(B,'b')]||{};let best=null,bs=-Infinity;
+for(const m of ms){const n=make(B,m,C);const s=-nega(n.b,'w',n.cs,depth()-1,-Infinity,Infinity)-(av[m]||0)*150+Math.random()*4;if(s>bs){bs=s;best=m}}play(best)}
+function play(m){const ck=B[m[0]].toLowerCase()==='k'&&Math.abs(m[1]-m[0])===2;const sq=x=>'abcdefgh'[x&7]+(8-(x>>3)),pc=B[m[0]].toLowerCase(),nt=ck?(m[1]>m[0]?'O-O':'O-O-O'):(pc==='p'?'':pc.toUpperCase())+sq(m[0])+(B[m[1]]!=='.'?'x':'-')+sq(m[1])+(pc==='p'&&(m[1]<8||m[1]>55)?'=Q':'');H.push({k:key(B,T),m:String(m),t:T});const n=make(B,m,C);B=n.b;C=n.cs;last=m;T=opp(T);sel=null;
+const ms=legal(B,T,C),st=document.getElementById('st');
+if(!ms.length){over=true;stopClk();if(inCheck(B,T)){if(T==='b'){study();st.textContent='Checkmate, you win. It’s studying your game for next time.'}else st.textContent='Checkmate. It got you this time.'}else st.textContent='Stalemate.'}
+else st.textContent=T==='w'?(inCheck(B,T)?'Check. Your move.':'Your move.'):'Thinking…';
+LOG.push(nt+(inCheck(B,T)?(ms.length?'+':'#'):''));showLog();render();slide(m[0],m[1]);if(ck){const r=m[1]>m[0];slide(r?m[0]+3:m[0]-4,r?m[0]+1:m[0]-1,1)}if(!over){if(T==='b'){pending=true;st.textContent='Press your clock.'}else setTimeout(aiPress,1100)}}
+function study(){mem.losses++;for(const h of H){const g=h.t==='b'?mem.avoid:mem.seen;g[h.k]=g[h.k]||{};g[h.k][h.m]=(g[h.k][h.m]||0)+1}save()}
+let TG=[];const R3={pieces:[]};
+function setup3d(){look=new THREE.Vector3();const el=document.getElementById('bd'),W=el.clientWidth||360,H=W*1.25,r=new THREE.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,1.5));r.setSize(W,H);r.shadowMap.enabled=true;r.shadowMap.type=THREE.PCFSoftShadowMap;el.appendChild(r.domElement);
+const sc=new THREE.Scene(),cam=new THREE.PerspectiveCamera(55,W/H,.1,100);cam.position.set(0,7.5,12.5);cam.lookAt(0,1.8,-2.5);sc.background=new THREE.Color(0x24180f);sc.fog=new THREE.Fog(0x24180f,20,42);
+sc.add(new THREE.HemisphereLight(0xfff4e0,0x3a2a1c,.7));const L=new THREE.DirectionalLight(0xffffff,.85);L.position.set(-4,10,4);L.castShadow=true;L.shadow.mapSize.set(2048,2048);const s=L.shadow.camera;s.left=s.bottom=-14;s.right=s.top=14;L.shadow.bias=-.0015;sc.add(L);const F=new THREE.PointLight(0xffc98a,.35);F.position.set(5,4,6);sc.add(F);
+const cv=document.createElement('canvas');cv.width=cv.height=1024;const tex=new THREE.CanvasTexture(cv),wood=new THREE.MeshStandardMaterial({color:0x5a381c,roughness:.6});
+const bm=new THREE.Mesh(new THREE.BoxGeometry(8.8,.4,8.8),[wood,wood,new THREE.MeshStandardMaterial({map:tex,roughness:.5}),wood,wood,wood]);bm.position.y=-.2;bm.receiveShadow=true;sc.add(bm);
+const M=(c,ro)=>new THREE.MeshStandardMaterial({color:c,roughness:ro||.3,metalness:.05});Object.assign(R3,{r,sc,cam,cv,tex,el,mat:{w:M(0xf2e6cf),b:M(0x1c1c1c,.22)},geo:{}});
+const gc=document.createElement('canvas');gc.width=gc.height=1024;const gx=gc.getContext('2d');for(let k=0;k<700;k++){gx.strokeStyle=`rgba(${Math.random()<.5?'60,30,10':'255,240,220'},${Math.random()*.08})`;gx.lineWidth=1+Math.random()*2;gx.beginPath();const y=Math.random()*1024;gx.moveTo(0,y);for(let u=0;u<=1024;u+=64)gx.lineTo(u,y+Math.sin(u/90+k)*4);gx.stroke()}R3.grain=gc;
+const tb=new THREE.Mesh(new THREE.PlaneGeometry(40,40),M(0x3b2414,.7));tb.rotation.x=-Math.PI/2;tb.position.y=-.4;tb.receiveShadow=true;sc.add(tb);
+const op=new THREE.Group(),sw=M(0x2f4a6b,.95),sk=M(0xc98f6a,.55),hr=M(0x1f140c,.8),ad=(p,geo,m,x,y,z,s,rx)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);if(s)o.scale.set(...s);if(rx)o.rotation.x=rx;o.castShadow=true;p.add(o);return o};
+const limb=(a,b,r,m)=>{const A=new THREE.Vector3(...a),Bv=new THREE.Vector3(...b),o=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.1,A.distanceTo(Bv),16),m);o.position.copy(A).add(Bv).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),Bv.clone().sub(A).normalize());o.castShadow=true;op.add(o)};
+ad(op,new THREE.LatheGeometry([[0,-1],[1.05,-1],[1.1,0],[1,.9],[1.15,1.45],[.9,1.85],[.35,2.05],[0,2.08]].map(p=>new THREE.Vector2(p[0],p[1])),32),sw,0,0,0,[1.15,1,.7]);ad(op,new THREE.CylinderGeometry(.2,.24,.4,16),sk,0,2.2,0);
+const hd=new THREE.Group();hd.position.set(0,2.75,0);op.add(hd);ad(hd,new THREE.SphereGeometry(.5,32,24),sk,0,0,0,[.9,1.15,1]);ad(hd,new THREE.SphereGeometry(.53,32,16,0,Math.PI*2,0,Math.PI*.4),hr,0,.08,-.04,[.92,1.1,1.02]);
+for(const sx of[-1,1]){ad(hd,new THREE.SphereGeometry(.06,12,8),M(0x1a1a1a,.2),sx*.17,.08,.43);ad(hd,new THREE.BoxGeometry(.16,.03,.04),hr,sx*.17,.2,.42);ad(hd,new THREE.SphereGeometry(.1,12,8),sk,sx*.46,0,0,[.5,1,.8])}
+ad(hd,new THREE.ConeGeometry(.07,.2,12),sk,0,-.02,.52,null,Math.PI/2);ad(hd,new THREE.BoxGeometry(.18,.025,.03),M(0x8a4a3a,.6),0,-.22,.44);
+limb([-1.25,1.45,0],[-1.7,.2,.3],.24,sw);limb([-1.7,.2,.3],[-1.3,-.05,1.2],.21,sw);ad(op,new THREE.SphereGeometry(.24,16,12),sw,-1.7,.2,.3);ad(op,new THREE.SphereGeometry(.2,16,12),sk,-1.2,-.1,1.35,[1,.6,1.3]);
+op.position.set(0,0,-8.2);op.scale.setScalar(2.5);sc.add(op);R3.op=op;R3.head=hd;
+const am=M(0x2f4a6b,.95);R3.arm=[new THREE.CylinderGeometry(.55,.6,1,16),new THREE.CylinderGeometry(.4,.52,1,16),new THREE.SphereGeometry(.55,16,12),new THREE.SphereGeometry(.62,16,12)].map(g=>{const o=new THREE.Mesh(g,am);o.castShadow=true;sc.add(o);return o});
+R3.hand={w:mkHand(0x6b2a2a,0),b:mkHand(0,Math.PI)};R3.hand.w.userData.rest=new THREE.Vector3(4,2,13);R3.hand.b.userData.rest=new THREE.Vector3(2.6,.6,-5.1);for(const h of Object.values(R3.hand)){h.scale.setScalar(2.5);h.position.copy(h.userData.rest);sc.add(h)}
+r.domElement.addEventListener('pointerdown',pick);const fit=()=>{const W=el.clientWidth||360,H=el.clientHeight||W*1.25;r.setSize(W,H);cam.aspect=W/H;cam.updateProjectionMatrix()};addEventListener('resize',fit);if(window.ResizeObserver)new ResizeObserver(fit).observe(el);requestAnimationFrame(loop)}
+const PROF={p:[[.34,0],[.34,.1],[.22,.16],[.13,.5],[.22,.55],[.13,.6],[.2,.68],[.22,.78],[.16,.9],[0,.94]],r:[[.38,0],[.38,.12],[.26,.2],[.22,.75],[.3,.8],[.3,1],[.22,1],[.22,.92],[0,.92]],b:[[.36,0],[.36,.1],[.22,.18],[.13,.75],[.24,.8],[.13,.85],[.2,1],[.16,1.15],[.06,1.22],[.08,1.26],[0,1.3]],q:[[.4,0],[.4,.12],[.26,.2],[.15,.95],[.28,1],[.16,1.05],[.28,1.3],[.2,1.36],[.08,1.4],[0,1.46]],k:[[.4,0],[.4,.12],[.26,.2],[.16,1],[.28,1.05],[.16,1.1],[.25,1.35],[0,1.38]],n:[[.38,0],[.38,.12],[.25,.2],[.22,.4],[0,.4]]};
+function mk(t,w){const g=new THREE.Group(),m=R3.mat[w?'w':'b'],G=R3.geo,add=(geo,x,y,z,rx)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.x=rx||0;o.castShadow=true;g.add(o)};
+G[t]=G[t]||new THREE.LatheGeometry(PROF[t].map(p=>new THREE.Vector2(p[0],p[1])),24);add(G[t],0,0,0);
+if(t==='n'){G.nk=G.nk||new THREE.BoxGeometry(.32,.62,.42);G.ns=G.ns||new THREE.BoxGeometry(.28,.24,.5);add(G.nk,0,.68,.04,-.3);add(G.ns,0,.86,-.2,.25)}
+if(t==='k'){G.kv=G.kv||new THREE.BoxGeometry(.09,.34,.09);G.kh=G.kh||new THREE.BoxGeometry(.26,.09,.09);add(G.kv,0,1.5,0);add(G.kh,0,1.52,0)}
+g.rotation.y=w?0:Math.PI;return g}
+function mkHand(sleeve,dir){const h=new THREE.Group(),sk=new THREE.MeshStandardMaterial({color:0xc98f6a,roughness:.55}),sl=new THREE.MeshStandardMaterial({color:sleeve,roughness:.85}),add=(geo,m,x,y,z,rx)=>{const o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.rotation.x=rx||0;o.castShadow=true;h.add(o);return o};h.userData.f=[];
+add(new THREE.BoxGeometry(.5,.16,.55),sk,0,.15,.35);for(let k=0;k<4;k++)h.userData.f.push(add(new THREE.CylinderGeometry(.055,.05,.42,8),sk,-.18+k*.12,-.05,-.02,.5));add(new THREE.CylinderGeometry(.06,.055,.35,8),sk,.3,0,.25,.3);if(sleeve)add(new THREE.CylinderGeometry(.17,.2,3,12),sl,0,.4,2.1,Math.PI/2-.25);h.rotation.y=dir;return h}
+function drawTex(){const c=R3.cv.getContext('2d'),s=1024/8.8,o=.4*s;c.fillStyle='#5a381c';c.fillRect(0,0,1024,1024);
+for(let i=0;i<64;i++){const x=o+(i&7)*s,y=o+(i>>3)*s,dk=((i>>3)+(i&7))%2,hl=i===sel||(last&&last.includes(i));c.fillStyle=hl?(dk?'#baca2b':'#f6f669'):(dk?'#b58863':'#f0d9b5');c.fillRect(x,y,s,s);
+if(TG.includes(i)){c.fillStyle=c.strokeStyle='rgba(0,0,0,.25)';c.beginPath();if(B[i]!=='.'){c.lineWidth=s*.08;c.arc(x+s/2,y+s/2,s*.42,0,7);c.stroke()}else{c.arc(x+s/2,y+s/2,s*.17,0,7);c.fill()}}}
+c.drawImage(R3.grain,0,0);c.fillStyle='#f0d9b5';c.font=`800 ${s*.3}px system-ui,sans-serif`;c.textAlign='center';c.textBaseline='middle';for(let k=0;k<8;k++){c.fillText('abcdefgh'[k],o+k*s+s/2,1024-o/2);c.fillText(8-k,o/2,o+k*s+s/2)}R3.tex.needsUpdate=true}
+const draw=()=>{};let look=null;
+function loop(now){requestAnimationFrame(loop);const t=now/1000;if(R3.op){R3.op.scale.y=2.5*(1+Math.sin(t*1.7)*.01);R3.op.rotation.x+=((R3.lt||0)-R3.op.rotation.x)*.12;const hd=R3.head;hd.rotation.y+=(Math.atan2(look.x,look.z+8.2)*.8+Math.sin(t*.4)*.06-hd.rotation.y)*.06;hd.rotation.x+=(.35+Math.sin(t*.9)*.02-hd.rotation.x)*.06}
+R3.cam.position.x=Math.sin(t*.25)*.25;R3.cam.lookAt(0,1.8,-2.5);const w=R3.wob;if(w){const d=t-w.t;w.g.rotation.z=d<.6?Math.sin(d*28)*.07*Math.exp(-d*7):0;if(d>=.6)R3.wob=null}
+if(R3.arm){const H=R3.hand.b,Wp=new THREE.Vector3(0,.375,-1.56).add(H.position),S=R3.op.localToWorld(new THREE.Vector3(1.25,1.45,0)),L=5.6,D0=S.distanceTo(Wp);R3.lt=Math.min(Math.max((D0-9.6)/5,0),.35)+(R3.lean||0)*.06;
+const d=Math.min(D0,2*L-.01),dir=Wp.clone().sub(S).normalize(),p=new THREE.Vector3(1,-.4,-.5);p.sub(dir.clone().multiplyScalar(p.dot(dir))).normalize();
+const E=S.clone().addScaledVector(dir,d/2).addScaledVector(p,Math.sqrt(L*L-d*d/4)),Wc=S.clone().addScaledVector(dir,d),up=new THREE.Vector3(0,1,0),seg=(o,a,b)=>{o.position.copy(a).add(b).multiplyScalar(.5);o.scale.set(1,a.distanceTo(b),1);o.quaternion.setFromUnitVectors(up,b.clone().sub(a).normalize())};
+seg(R3.arm[0],S,E);seg(R3.arm[1],E,Wc);R3.arm[2].position.copy(E);R3.arm[3].position.copy(S)}
+R3.r.render(R3.sc,R3.cam)}
+function pick(e){const b=R3.r.domElement.getBoundingClientRect(),rc=new THREE.Raycaster();rc.setFromCamera(new THREE.Vector2((e.clientX-b.left)/b.width*2-1,-(e.clientY-b.top)/b.height*2+1),R3.cam);
+const v=new THREE.Vector3();let sq=null;if(rc.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),v)){const f=Math.floor(v.x+4),r=Math.floor(v.z+4);if(f>=0&&f<8&&r>=0&&r<8)sq=r*8+f}
+const h=rc.intersectObjects(R3.pieces.filter(Boolean),true)[0];let pi=null;if(h){let o=h.object;while(o.parent&&o.userData.i===undefined)o=o.parent;pi=o.userData.i}
+tap(sq!=null&&TG.includes(sq)?sq:pi!=null?pi:sq)}
+function render(){if(!R3.r){try{setup3d()}catch(e){document.getElementById('bd').textContent='3D couldn’t start here. Open this page in Chrome or Safari with internet on.';return}}TG=sel!=null?legal(B,'w',C).filter(m=>m[0]===sel).map(m=>m[1]):[];drawTex();R3.pieces.forEach(g=>g&&R3.sc.remove(g));R3.pieces=[];
+for(let i=0;i<64;i++)if(B[i]!=='.'){const g=mk(B[i].toLowerCase(),col(B[i])==='w');g.position.set((i&7)-3.5,0,(i>>3)-3.5);g.userData.i=i;R3.sc.add(g);R3.pieces[i]=g}draw();
+document.getElementById('ls').textContent=mem.losses;document.getElementById('lv').textContent=depth();document.getElementById('ps').textContent=Object.keys(mem.seen).length+Object.keys(mem.avoid).length}
+function tap(i){if(over||T!=='w'||run!=='w')return;if(sel!=null&&TG.includes(i))return play([sel,i]);sel=col(B[i])==='w'?i:null;render()}
+function init(){B=('rnbqkbnr'+'pppppppp'+'.'.repeat(32)+'PPPPPPPP'+'RNBQKBNR').split('');T='w';C={K:1,Q:1,k:1,q:1};H=[];LOG=[];showLog();sel=null;over=false;last=null;tm={w:600000,b:600000};pending=false;run=null;startClk('w');document.getElementById('st').textContent='Your move.';render()}
+document.getElementById('ng').onclick=init;
+document.getElementById('rs').onclick=e=>{if(!rsArm){rsArm=true;e.target.textContent='Tap again to erase';return}rsArm=false;e.target.textContent='Erase its memory';mem={losses:0,avoid:{},seen:{}};save();render()};
+let tm,run=null,t0=0,pending=false;const cw=document.getElementById('cw'),cb=document.getElementById('cb');
+function startClk(s){run=s;t0=Date.now()}
+function stopClk(){if(run){tm[run]-=Date.now()-t0;run=null}}
+const left=s=>tm[s]-(run===s?Date.now()-t0:0);
+const fmt=ms=>{const s=Math.ceil(Math.max(0,ms)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+function tick(){if(!tm)return;for(const s of'wb'){const e=s==='w'?cw:cb;e.querySelector('b').textContent=fmt(left(s));e.classList.toggle('on',run===s)}cw.classList.toggle('ask',pending&&!over);
+if(run&&!over&&left(run)<=0){const s=run;stopClk();over=true;pending=false;const st=document.getElementById('st');if(s==='b'){study();render();st.textContent='Its time ran out, you win. It’s studying your game.'}else st.textContent='Your time ran out. It wins.';tick()}}
+function press(e){e.classList.add('press');setTimeout(()=>e.classList.remove('press'),180)}
+cw.onclick=()=>{if(over||!pending)return;pending=false;press(cw);stopClk();startClk('b');document.getElementById('st').textContent='Thinking…';tick();setTimeout(aiMove,220)};
+function aiPress(){if(over)return;press(cb);stopClk();startClk('w');tick()}
+setInterval(tick,200);
+const S='rotateX(-40deg) translateY(-14%) scale(1.25)';
+let LOG=[];
+function showLog(){const el=document.getElementById('log');el.textContent='';for(let k=0;k<LOG.length;k+=2){const li=document.createElement('li');for(const t of[LOG[k],LOG[k+1]||'']){const s=document.createElement('span');s.textContent=t;li.appendChild(s)}el.appendChild(li)}el.scrollTop=el.scrollHeight}
+function path(i,j){const df=(j&7)-(i&7),dr=(j>>3)-(i>>3),sf=Math.sign(df),sr=Math.sign(dr),ad=Math.abs(df),ar=Math.abs(dr),p=[[0,0]];
+if(ad&&ar&&ad!==ar){if(ar===2)p.push([0,sr],[0,2*sr],[df,dr]);else p.push([sf,0],[2*sf,0],[df,dr])}else for(let k=1;k<=Math.max(ad,ar);k++)p.push([k*sf,k*sr]);return p}
+function slide(i,j,nh){const g=R3.pieces[j];if(!g||matchMedia('(prefers-reduced-motion: reduce)').matches)return;const H=nh?null:R3.hand[col(B[j])],rest=H&&H.userData.rest,pts=path(i,j),n=pts.length-1,x0=(i&7)-3.5,z0=(i>>3)-3.5,A=H?380:0,D=190,T0=performance.now(),top={p:.94,r:1,b:1.3,q:1.46,k:1.67,n:1.05}[B[j].toLowerCase()]+.55,lp=(a,b,e)=>a+(b-a)*e,sm=u=>u*u*(3-2*u),ai=H===R3.hand.b;
+(function f(now){const el=now-T0;let px=x0,py=0,pz=z0,hx,hy,hz,gr=1;
+if(el<A){const e=sm(el/A);gr=e;hx=lp(rest.x,x0,e);hy=lp(rest.y,top,e)+Math.sin(e*Math.PI)*.8;hz=lp(rest.z,z0,e)}else{const t=Math.min((el-A)/D,n),k=Math.min(Math.floor(t),n-1),u=t-k,a=pts[k],b=pts[k+1],e=sm(u);px=x0+a[0]+(b[0]-a[0])*e;py=Math.sin(u*Math.PI)*.5;pz=z0+a[1]+(b[1]-a[1])*e;
+if(H){const q=sm(Math.min(Math.max((el-A-n*D)/A,0),1));gr=1-q;hx=lp(px,rest.x,q);hy=lp(py+top,rest.y,q)+Math.sin(q*Math.PI)*.8;hz=lp(pz,rest.z,q)}}
+g.position.set(px,py,pz);look.set(px,0,pz);if(H){H.position.set(hx,hy,hz);H.userData.f.forEach(o=>o.rotation.x=.5+gr*.6);if(ai)R3.lean=gr}
+if(el<2*A+n*D)requestAnimationFrame(f);else{g.position.set((j&7)-3.5,0,(j>>3)-3.5);R3.wob={g,t:performance.now()/1000};if(H){H.position.copy(rest);H.userData.f.forEach(o=>o.rotation.x=.5)}R3.lean=0}})(T0)}
+const fsb=document.getElementById('fs'),mn=document.querySelector('main');
+fsb.onclick=()=>{const on=!mn.classList.contains('fsm');mn.classList.toggle('fsm',on);fsb.textContent=on?'Exit full screen':'Full screen';try{if(on&&document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().catch(()=>{});else if(!on&&document.fullscreenElement)document.exitFullscreen()}catch(e){}};
+document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&mn.classList.contains('fsm')){mn.classList.remove('fsm');fsb.textContent='Full screen'}});
+function start(){load();init()}
+if(window.THREE)start();else{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js';s.onload=start;s.onerror=()=>{document.getElementById('bd').textContent='The 3D engine couldn’t load here. Check your internet connection.'};document.head.appendChild(s)}
+</script></body></html>

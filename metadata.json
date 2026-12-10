@@ -1,0 +1,6 @@
+{
+  "name": "Grudge Chess",
+  "description": "A 3D chess game where the computer opponent studies every loss, avoids losing lines, remembers how you play, and searches deeper next match.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
